@@ -1,0 +1,66 @@
+package {{.Package}}
+
+import (
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+// CreateRequest es el cuerpo de POST /{{.Route}}.
+type CreateRequest struct {
+	// TODO: los campos que acepta el alta, con sus reglas de validación.
+	Name string `json:"name" validate:"required,min=2,max=100"`
+}
+
+// Normalize limpia los datos ANTES de que se validen.
+//
+// httpx.Decode lo llama solo. El orden importa: un valor pegado con espacios
+// debe aceptarse, no rechazarse con un 422 que el usuario no entendería.
+func (r *CreateRequest) Normalize() {
+	r.Name = strings.TrimSpace(r.Name)
+}
+
+// UpdateRequest es el cuerpo de PATCH /{{.Route}}/{id}.
+//
+// Los campos son punteros para distinguir "no lo menciones" (nil) de "ponlo
+// vacío" (""). Sin punteros, un PATCH que solo cambia un campo borraría los
+// demás: es la diferencia entre PATCH y PUT.
+type UpdateRequest struct {
+	Name *string `json:"name" validate:"omitempty,min=2,max=100"`
+}
+
+func (r *UpdateRequest) Normalize() {
+	if r.Name != nil {
+		*r.Name = strings.TrimSpace(*r.Name)
+	}
+}
+
+// Response es un {{.Resource}} tal y como lo ve el cliente.
+//
+// Tipo aparte del modelo a propósito: lo que no está aquí no se puede filtrar.
+type Response struct {
+	ID        uuid.UUID `json:"id"`
+	Name      string    `json:"name"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// NewResponse convierte el modelo en su representación pública.
+func NewResponse(e *{{.Type}}) Response {
+	return Response{
+		ID:        e.ID,
+		Name:      e.Name,
+		CreatedAt: e.CreatedAt,
+		UpdatedAt: e.UpdatedAt,
+	}
+}
+
+func newResponses(list []{{.Type}}) []Response {
+	out := make([]Response, 0, len(list))
+	for i := range list {
+		// &list[i] y no una copia por iteración.
+		out = append(out, NewResponse(&list[i]))
+	}
+	return out
+}

@@ -1,0 +1,884 @@
+{
+    "swagger": "2.0",
+    "info": {
+        "description": "API de ejemplo construida sobre la base WebBase.\nTodos los errores comparten la misma forma:\n`{\"error\":{\"code\":\"…\",\"message\":\"…\",\"fields\":[…],\"request_id\":\"…\"}}`",
+        "title": "WebBase API",
+        "contact": {},
+        "license": {
+            "name": "MIT"
+        },
+        "version": "1.0"
+    },
+    "host": "localhost:8080",
+    "basePath": "/",
+    "paths": {
+        "/api/v1/auth/login": {
+            "post": {
+                "description": "Un correo inexistente y una contraseña incorrecta devuelven exactamente la misma respuesta, para no revelar qué cuentas existen.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Iniciar sesión",
+                "parameters": [
+                    {
+                        "description": "Credenciales",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_modules_auth.LoginRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_modules_auth.AuthResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Credenciales incorrectas",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_SwodLore_web-base_core_httpx.ErrorBody"
+                        }
+                    },
+                    "429": {
+                        "description": "Demasiados intentos",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_SwodLore_web-base_core_httpx.ErrorBody"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/auth/logout": {
+            "post": {
+                "description": "Revoca el refresh token indicado. No falla aunque el token no exista: cerrar sesión debe funcionar siempre.",
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Cerrar esta sesión",
+                "parameters": [
+                    {
+                        "description": "El refresh token",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_modules_auth.RefreshRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Sesión cerrada"
+                    }
+                }
+            }
+        },
+        "/api/v1/auth/logout-all": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Revoca todas las sesiones del usuario, en todos sus dispositivos.",
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Cerrar todas las sesiones",
+                "responses": {
+                    "204": {
+                        "description": "Sesiones cerradas"
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_SwodLore_web-base_core_httpx.ErrorBody"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/auth/me": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Devuelve el usuario de la sesión actual, leído de la base de datos y no del token: un cambio de nombre se ve sin esperar a que el token caduque.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Mi perfil",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_SwodLore_web-base_internal_modules_users.Response"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_SwodLore_web-base_core_httpx.ErrorBody"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/auth/refresh": {
+            "post": {
+                "description": "Canjea un refresh token por un par nuevo. El token usado queda invalidado (rotación): si alguien reutiliza uno ya gastado, se cierran TODAS las sesiones del usuario.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Renovar la sesión",
+                "parameters": [
+                    {
+                        "description": "El refresh token",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_modules_auth.RefreshRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_modules_auth.AuthResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Sesión inválida o caducada",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_SwodLore_web-base_core_httpx.ErrorBody"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/auth/register": {
+            "post": {
+                "description": "Crea un usuario y abre sesión. El rol es SIEMPRE \"user\": el campo no existe en el cuerpo y enviarlo da 422.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Registrar una cuenta",
+                "parameters": [
+                    {
+                        "description": "Datos del alta",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_modules_auth.RegisterRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/internal_modules_auth.AuthResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "El correo ya está registrado",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_SwodLore_web-base_core_httpx.ErrorBody"
+                        }
+                    },
+                    "422": {
+                        "description": "Datos inválidos o campo desconocido",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_SwodLore_web-base_core_httpx.ErrorBody"
+                        }
+                    },
+                    "429": {
+                        "description": "Demasiados intentos",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_SwodLore_web-base_core_httpx.ErrorBody"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/users": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Solo administradores. Los filtros desconocidos se ignoran en vez de dar error.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "users"
+                ],
+                "summary": "Listar usuarios",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Busca en nombre y correo",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "user",
+                            "admin"
+                        ],
+                        "type": "string",
+                        "description": "Filtra por rol",
+                        "name": "role",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "created_at",
+                            "-created_at",
+                            "name",
+                            "-name",
+                            "email",
+                            "-email"
+                        ],
+                        "type": "string",
+                        "description": "Orden; el prefijo - invierte",
+                        "name": "sort",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 1,
+                        "description": "Página, desde 1",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Elementos por página, máximo 100",
+                        "name": "per_page",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_SwodLore_web-base_core_httpx.List-internal_modules_users_Response"
+                        }
+                    },
+                    "403": {
+                        "description": "Se requiere rol admin",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_SwodLore_web-base_core_httpx.ErrorBody"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Solo administradores. El alta pública es POST /api/v1/auth/register, que fuerza el rol \"user\".",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "users"
+                ],
+                "summary": "Crear un usuario",
+                "parameters": [
+                    {
+                        "description": "Datos del usuario",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_modules_users.CreateRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/internal_modules_users.Response"
+                        }
+                    },
+                    "403": {
+                        "description": "Se requiere rol admin",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_SwodLore_web-base_core_httpx.ErrorBody"
+                        }
+                    },
+                    "409": {
+                        "description": "El correo ya está registrado",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_SwodLore_web-base_core_httpx.ErrorBody"
+                        }
+                    },
+                    "422": {
+                        "description": "Datos inválidos",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_SwodLore_web-base_core_httpx.ErrorBody"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/users/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "El dueño o un administrador.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "users"
+                ],
+                "summary": "Ver un usuario",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Identificador (UUID)",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_modules_users.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Identificador mal formado",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_SwodLore_web-base_core_httpx.ErrorBody"
+                        }
+                    },
+                    "403": {
+                        "description": "Solo puedes consultar tu propio usuario",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_SwodLore_web-base_core_httpx.ErrorBody"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_SwodLore_web-base_core_httpx.ErrorBody"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Solo administradores.",
+                "tags": [
+                    "users"
+                ],
+                "summary": "Borrar un usuario",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Identificador (UUID)",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Usuario borrado"
+                    },
+                    "403": {
+                        "description": "Se requiere rol admin",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_SwodLore_web-base_core_httpx.ErrorBody"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_SwodLore_web-base_core_httpx.ErrorBody"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "El dueño o un administrador. Solo se tocan los campos enviados. El rol únicamente lo puede cambiar un administrador; el correo no se puede cambiar por aquí.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "users"
+                ],
+                "summary": "Modificar un usuario",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Identificador (UUID)",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Campos a modificar",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_modules_users.UpdateRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_modules_users.Response"
+                        }
+                    },
+                    "403": {
+                        "description": "No eres el dueño, o intentas cambiar el rol sin ser admin",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_SwodLore_web-base_core_httpx.ErrorBody"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_SwodLore_web-base_core_httpx.ErrorBody"
+                        }
+                    },
+                    "422": {
+                        "description": "Datos inválidos o campo desconocido",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_SwodLore_web-base_core_httpx.ErrorBody"
+                        }
+                    }
+                }
+            }
+        },
+        "/health": {
+            "get": {
+                "description": "Responde 200 mientras el proceso atienda peticiones. NO comprueba la base de datos a propósito: su fallo provoca un reinicio del contenedor, y un corte pasajero no debe reiniciar nada.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "estado"
+                ],
+                "summary": "Sonda de vida",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_modules_health.liveResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/ready": {
+            "get": {
+                "description": "Comprueba los componentes de los que depende. Un 503 saca la instancia del balanceador sin reiniciarla.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "estado"
+                ],
+                "summary": "Sonda de disponibilidad",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_modules_health.readyResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Algún componente no responde",
+                        "schema": {
+                            "$ref": "#/definitions/internal_modules_health.readyResponse"
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "definitions": {
+        "github_com_SwodLore_web-base_core_errs.Field": {
+            "type": "object",
+            "properties": {
+                "field": {
+                    "type": "string"
+                },
+                "message": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_SwodLore_web-base_core_httpx.ErrorBody": {
+            "type": "object",
+            "properties": {
+                "error": {
+                    "$ref": "#/definitions/github_com_SwodLore_web-base_core_httpx.ErrorPayload"
+                }
+            }
+        },
+        "github_com_SwodLore_web-base_core_httpx.ErrorPayload": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "description": "Code es un identificador estable, pensado para que el cliente haga switch\nsobre él. No cambia aunque se reescriba el mensaje.",
+                    "type": "string",
+                    "example": "not_found"
+                },
+                "fields": {
+                    "description": "Fields solo viene en los errores de validación (422).",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_SwodLore_web-base_core_errs.Field"
+                    }
+                },
+                "message": {
+                    "description": "Message es el texto legible por una persona.",
+                    "type": "string",
+                    "example": "usuario no encontrado"
+                },
+                "request_id": {
+                    "description": "RequestID permite encontrar la traza exacta de este error en los logs.",
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_SwodLore_web-base_core_httpx.List-internal_modules_users_Response": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_modules_users.Response"
+                    }
+                },
+                "meta": {
+                    "$ref": "#/definitions/github_com_SwodLore_web-base_core_httpx.Meta"
+                }
+            }
+        },
+        "github_com_SwodLore_web-base_core_httpx.Meta": {
+            "type": "object",
+            "properties": {
+                "page": {
+                    "type": "integer"
+                },
+                "per_page": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                },
+                "total_pages": {
+                    "type": "integer"
+                }
+            }
+        },
+        "github_com_SwodLore_web-base_internal_modules_users.Response": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "email": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "role": {
+                    "$ref": "#/definitions/github_com_SwodLore_web-base_internal_modules_users.Role"
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_SwodLore_web-base_internal_modules_users.Role": {
+            "type": "string",
+            "enum": [
+                "user",
+                "admin"
+            ],
+            "x-enum-varnames": [
+                "RoleUser",
+                "RoleAdmin"
+            ]
+        },
+        "internal_modules_auth.AuthResponse": {
+            "type": "object",
+            "properties": {
+                "access_token": {
+                    "type": "string"
+                },
+                "expires_in": {
+                    "description": "ExpiresIn son los segundos que le quedan al access token.\n\nEn segundos y no como fecha a propósito: una fecha absoluta obliga al\ncliente a tener la hora bien puesta, y los relojes de los móviles se\ndesvían. Una duración relativa funciona con el reloj que sea.",
+                    "type": "integer"
+                },
+                "refresh_token": {
+                    "type": "string"
+                },
+                "token_type": {
+                    "description": "TokenType siempre es \"Bearer\". Va explícito porque es lo que el cliente\ntiene que escribir en la cabecera Authorization, y decírselo evita que lo\nadivine.",
+                    "type": "string"
+                },
+                "user": {
+                    "$ref": "#/definitions/github_com_SwodLore_web-base_internal_modules_users.Response"
+                }
+            }
+        },
+        "internal_modules_auth.LoginRequest": {
+            "type": "object",
+            "required": [
+                "email",
+                "password"
+            ],
+            "properties": {
+                "email": {
+                    "type": "string"
+                },
+                "password": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_modules_auth.RefreshRequest": {
+            "type": "object",
+            "required": [
+                "refresh_token"
+            ],
+            "properties": {
+                "refresh_token": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_modules_auth.RegisterRequest": {
+            "type": "object",
+            "required": [
+                "email",
+                "name",
+                "password"
+            ],
+            "properties": {
+                "email": {
+                    "type": "string",
+                    "maxLength": 254
+                },
+                "name": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "minLength": 2
+                },
+                "password": {
+                    "type": "string",
+                    "maxLength": 72,
+                    "minLength": 8
+                }
+            }
+        },
+        "internal_modules_health.checkResult": {
+            "type": "object",
+            "properties": {
+                "status": {
+                    "description": "ok | error",
+                    "type": "string"
+                }
+            }
+        },
+        "internal_modules_health.liveResponse": {
+            "type": "object",
+            "properties": {
+                "status": {
+                    "description": "ok",
+                    "type": "string"
+                }
+            }
+        },
+        "internal_modules_health.readyResponse": {
+            "type": "object",
+            "properties": {
+                "checks": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/internal_modules_health.checkResult"
+                    }
+                },
+                "status": {
+                    "description": "ok | degraded",
+                    "type": "string"
+                }
+            }
+        },
+        "internal_modules_users.CreateRequest": {
+            "type": "object",
+            "required": [
+                "email",
+                "name",
+                "password"
+            ],
+            "properties": {
+                "email": {
+                    "type": "string",
+                    "maxLength": 254
+                },
+                "name": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "minLength": 2
+                },
+                "password": {
+                    "type": "string",
+                    "maxLength": 72,
+                    "minLength": 8
+                },
+                "role": {
+                    "description": "Role es opcional: si no llega, el usuario se crea como \"user\".\nSin omitempty, un rol vacío fallaría la regla oneof en vez de tomar el\nvalor por defecto.",
+                    "enum": [
+                        "user",
+                        "admin"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/internal_modules_users.Role"
+                        }
+                    ]
+                }
+            }
+        },
+        "internal_modules_users.Response": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "email": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "role": {
+                    "$ref": "#/definitions/internal_modules_users.Role"
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_modules_users.Role": {
+            "type": "string",
+            "enum": [
+                "user",
+                "admin"
+            ],
+            "x-enum-varnames": [
+                "RoleUser",
+                "RoleAdmin"
+            ]
+        },
+        "internal_modules_users.UpdateRequest": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "minLength": 2
+                },
+                "role": {
+                    "enum": [
+                        "user",
+                        "admin"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/internal_modules_users.Role"
+                        }
+                    ]
+                }
+            }
+        }
+    },
+    "securityDefinitions": {
+        "BearerAuth": {
+            "description": "Token de acceso obtenido en /api/v1/auth/login. Formato: `Bearer \u003ctoken\u003e`",
+            "type": "apiKey",
+            "name": "Authorization",
+            "in": "header"
+        }
+    }
+}

@@ -1,0 +1,150 @@
+package {{.Package}}
+
+import (
+	"context"
+	"strings"
+
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+
+	"{{.Module}}/core/database"
+	"{{.Module}}/core/errs"
+	"{{.Module}}/core/httpx"
+)
+
+// Comprobación en tiempo de compilación de que cumple lo que el service espera.
+var _ Store = (*Repository)(nil)
+
+// Repository guarda y recupera {{.Plural}} de PostgreSQL.
+//
+// No contiene ninguna decisión de negocio: traduce entre el dominio y SQL, nada
+// más. Todo lo que sea "esto se puede o no se puede hacer" va en el service.
+type Repository struct {
+	db *database.DB
+}
+
+func NewRepository(db *database.DB) *Repository {
+	return &Repository{db: db}
+}
+
+const resource = "{{.Resource}}"
+
+// Create inserta. El ID lo genera el hook BeforeCreate de database.Base.
+func (r *Repository) Create(ctx context.Context, e *{{.Type}}) error {
+	// db.Session(ctx) y NUNCA un *gorm.DB guardado: si el context trae una
+	// transacción, esto se une a ella sin que el repositorio tenga que saberlo.
+	return database.Translate(r.db.Session(ctx).Create(e).Error, resource)
+}
+
+// ByID busca por identificador.
+func (r *Repository) ByID(ctx context.Context, id uuid.UUID) (*{{.Type}}, error) {
+	var e {{.Type}}
+	if err := r.db.Session(ctx).First(&e, "id = ?", id).Error; err != nil {
+		return nil, database.Translate(err, resource)
+	}
+	return &e, nil
+}
+
+// Filter son los criterios de búsqueda de un listado.
+type Filter struct {
+	// Search busca en los campos de texto.
+	Search string
+	// Sort es una clave de sortableColumns.
+	Sort string
+}
+
+// sortableColumns es la lista blanca de ordenaciones admitidas.
+//
+// Esto es SEGURIDAD, no comodidad: ORDER BY no admite parámetros, así que el
+// nombre de la columna se concatena literalmente en el SQL. Pasar ahí un valor
+// de la query string es inyección directa. Con el mapa, del cliente solo llega
+// una CLAVE; el SQL sale de aquí.
+var sortableColumns = map[string]string{
+	"created_at":  "created_at ASC",
+	"-created_at": "created_at DESC",
+	"name":        "name ASC",
+	"-name":       "name DESC",
+}
+
+const defaultSort = "created_at DESC"
+
+func orderBy(sort string) string {
+	if sql, ok := sortableColumns[sort]; ok {
+		return sql
+	}
+	return defaultSort
+}
+
+// List devuelve una página y el total que cumple el filtro.
+func (r *Repository) List(ctx context.Context, f Filter, p httpx.Pagination) ([]{{.Type}}, int64, error) {
+	q := r.applyFilter(r.db.Session(ctx).Model(&{{.Type}}{}), f)
+
+	// El Count va sobre la consulta CON filtros pero SIN paginación.
+	var total int64
+	if err := q.Count(&total).Error; err != nil {
+		return nil, 0, database.Translate(err, resource)
+	}
+	if total == 0 {
+		return []{{.Type}}{}, 0, nil
+	}
+
+	var list []{{.Type}}
+	err := q.Order(orderBy(f.Sort)).Limit(p.Limit()).Offset(p.Offset()).Find(&list).Error
+	if err != nil {
+		return nil, 0, database.Translate(err, resource)
+	}
+
+	return list, total, nil
+}
+
+// applyFilter está separado para que Count y Find usen exactamente las mismas
+// condiciones: es el bug clásico de los listados paginados, un total que no
+// corresponde con lo que se muestra.
+func (r *Repository) applyFilter(q *gorm.DB, f Filter) *gorm.DB {
+	if s := strings.TrimSpace(f.Search); s != "" {
+		q = q.Where("name ILIKE ?", "%"+escapeLike(s)+"%")
+	}
+	return q
+}
+
+// escapeLike neutraliza los comodines dentro del texto buscado.
+//
+// En un patrón LIKE, % significa "cualquier cosa". Sin escapar, buscar "100%"
+// devolvería todas las filas.
+func escapeLike(s string) string {
+	s = strings.ReplaceAll(s, `\`, `\\`)
+	s = strings.ReplaceAll(s, "%", `\%`)
+	s = strings.ReplaceAll(s, "_", `\_`)
+	return s
+}
+
+// Update guarda los cambios.
+//
+// Select enumera las columnas que se escriben. Sin él GORM actualizaría TODAS,
+// y un campo vacío en el struct borraría el dato guardado.
+func (r *Repository) Update(ctx context.Context, e *{{.Type}}) error {
+	res := r.db.Session(ctx).Model(e).Select("name", "updated_at").Updates(e)
+
+	if res.Error != nil {
+		return database.Translate(res.Error, resource)
+	}
+	// GORM no considera un error afectar a cero filas. Sin esto, actualizar algo
+	// que ya no existe devolvería 200.
+	if res.RowsAffected == 0 {
+		return errs.NotFound(resource)
+	}
+	return nil
+}
+
+// Delete borra.
+func (r *Repository) Delete(ctx context.Context, id uuid.UUID) error {
+	res := r.db.Session(ctx).Delete(&{{.Type}}{}, "id = ?", id)
+
+	if res.Error != nil {
+		return database.Translate(res.Error, resource)
+	}
+	if res.RowsAffected == 0 {
+		return errs.NotFound(resource)
+	}
+	return nil
+}

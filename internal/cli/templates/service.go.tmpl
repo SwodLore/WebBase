@@ -1,0 +1,99 @@
+package {{.Package}}
+
+import (
+	"context"
+	"strings"
+
+	"github.com/google/uuid"
+
+	"{{.Module}}/core/httpx"
+)
+
+// Store es lo que el service necesita de la persistencia.
+//
+// Declarado AQUÍ, en el consumidor, no junto a la implementación. Se llama Store
+// y no Repository por lo mismo que el interface estándar se llama io.Reader y no
+// FileInterface: el nombre describe el PAPEL, no quién lo cumple.
+//
+// Tiene exactamente los métodos que el service usa; ese recorte es lo que hace
+// que el doble de pruebas de service_test.go quepa en una pantalla.
+type Store interface {
+	Create(ctx context.Context, e *{{.Type}}) error
+	ByID(ctx context.Context, id uuid.UUID) (*{{.Type}}, error)
+	List(ctx context.Context, f Filter, p httpx.Pagination) ([]{{.Type}}, int64, error)
+	Update(ctx context.Context, e *{{.Type}}) error
+	Delete(ctx context.Context, id uuid.UUID) error
+}
+
+// Service es la lógica de negocio de {{.Plural}}.
+//
+// No sabe qué es HTTP —no ve un ResponseWriter ni un status— ni qué es SQL —no
+// ve GORM—. Esa ignorancia es lo que permite probarlo entero sin base de datos.
+type Service struct {
+	store Store
+}
+
+func NewService(store Store) *Service {
+	return &Service{store: store}
+}
+
+// Create da de alta un {{.Resource}}.
+func (s *Service) Create(ctx context.Context, req CreateRequest) (*{{.Type}}, error) {
+	e := &{{.Type}}{
+		Name: strings.TrimSpace(req.Name),
+	}
+
+	if err := s.store.Create(ctx, e); err != nil {
+		return nil, err
+	}
+	return e, nil
+}
+
+// ByID devuelve un {{.Resource}}, o errs.NotFound.
+func (s *Service) ByID(ctx context.Context, id uuid.UUID) (*{{.Type}}, error) {
+	return s.store.ByID(ctx, id)
+}
+
+// List devuelve una página y el total que cumple el filtro.
+func (s *Service) List(ctx context.Context, f Filter, p httpx.Pagination) ([]{{.Type}}, int64, error) {
+	return s.store.List(ctx, f, p)
+}
+
+// Update aplica un cambio parcial.
+//
+// Lee, modifica y guarda: cuesta una consulta más y a cambio distingue "no
+// existe" (404) antes de tocar nada.
+func (s *Service) Update(ctx context.Context, id uuid.UUID, req UpdateRequest) (*{{.Type}}, error) {
+	e, err := s.store.ByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+
+	// Solo se toca lo que llegó: un puntero nil significa "no lo menciones".
+	if req.Name != nil {
+		e.Name = strings.TrimSpace(*req.Name)
+	}
+
+	if err := s.store.Update(ctx, e); err != nil {
+		return nil, err
+	}
+	return e, nil
+}
+
+// Delete elimina, o devuelve errs.NotFound.
+func (s *Service) Delete(ctx context.Context, id uuid.UUID) error {
+	return s.store.Delete(ctx, id)
+}
+
+// TODO: ¿necesitas transacciones?
+//
+// Solo si una operación hace VARIAS escrituras que deban confirmarse o
+// revertirse juntas. En ese caso, añade un TxManager al struct:
+//
+//	type TxManager interface {
+//	    Tx(ctx context.Context, fn func(ctx context.Context) error) error
+//	}
+//
+// y envuelve la operación. *database.DB lo satisface. No la uses para
+// "comprobar que no existe y luego insertar": eso es una carrera que ninguna
+// transacción impide en el aislamiento por defecto; lo impide un índice único.

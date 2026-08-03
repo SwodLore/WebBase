@@ -1,0 +1,58 @@
+package {{.Package}}
+
+import (
+	"github.com/go-chi/chi/v5"
+
+	"{{.Module}}/core/middleware"
+	"{{.Module}}/core/module"
+)
+
+var _ module.Module = (*Module)(nil)
+
+// Module conecta el módulo con el router.
+//
+// Es la única parte del paquete que sabe de rutas: el handler no conoce su
+// propia URL, lo que permite montar el módulo en otro prefijo sin tocarlo.
+type Module struct {
+	handler  *Handler
+	verifier middleware.Verifier
+}
+
+func NewModule(handler *Handler, verifier middleware.Verifier) *Module {
+	return &Module{handler: handler, verifier: verifier}
+}
+
+func (m *Module) Name() string { return "{{.Package}}" }
+
+// Mount registra las rutas.
+//
+// El prefijo lo elige el módulo, así que todo lo que hay que saber sobre las
+// URL de {{.Plural}} está en este archivo.
+func (m *Module) Mount(r chi.Router) {
+	r.Route("/api/v1/{{.Route}}", func(r chi.Router) {
+		// Un Use al principio del bloque, no ruta por ruta: al añadir una nueva
+		// queda protegida por omisión, en lugar de quedar abierta por olvido.
+		//
+		// TODO: si alguna ruta debe ser pública, sácala de aquí a un bloque
+		// propio ANTES de este Use, y deja claro en un comentario por qué.
+		r.Use(middleware.RequireAuth(m.verifier))
+
+		r.Post("/", m.handler.create)
+		r.Get("/", m.handler.list)
+
+		r.Get("/{id}", m.handler.get)
+		r.Patch("/{id}", m.handler.update)
+		r.Delete("/{id}", m.handler.destroy)
+
+		// TODO: ¿alguna operación es solo de administradores?
+		//
+		//	r.Group(func(r chi.Router) {
+		//	    r.Use(middleware.RequireRole("admin"))
+		//	    r.Delete("/{id}", m.handler.destroy)
+		//	})
+		//
+		// Y si el permiso depende de los DATOS —"solo el dueño"—, no va en un
+		// middleware: va en el service, que es donde se puede comprobar contra
+		// el recurso. Mira users.canAccess.
+	})
+}

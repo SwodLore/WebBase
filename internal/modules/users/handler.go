@@ -26,6 +26,19 @@ func NewHandler(svc *Service) *Handler {
 }
 
 // create atiende POST /users.
+//
+//	@Summary		Crear un usuario
+//	@Description	Solo administradores. El alta pública es POST /api/v1/auth/register, que fuerza el rol "user".
+//	@Tags			users
+//	@Accept			json
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			body	body		CreateRequest	true	"Datos del usuario"
+//	@Success		201		{object}	Response
+//	@Failure		403		{object}	httpx.ErrorBody	"Se requiere rol admin"
+//	@Failure		409		{object}	httpx.ErrorBody	"El correo ya está registrado"
+//	@Failure		422		{object}	httpx.ErrorBody	"Datos inválidos"
+//	@Router			/api/v1/users [post]
 func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	req, err := httpx.Decode[CreateRequest](r)
 	if err != nil {
@@ -48,6 +61,20 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 }
 
 // list atiende GET /users.
+//
+//	@Summary		Listar usuarios
+//	@Description	Solo administradores. Los filtros desconocidos se ignoran en vez de dar error.
+//	@Tags			users
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			search		query		string	false	"Busca en nombre y correo"
+//	@Param			role		query		string	false	"Filtra por rol"	Enums(user, admin)
+//	@Param			sort		query		string	false	"Orden; el prefijo - invierte"	Enums(created_at, -created_at, name, -name, email, -email)
+//	@Param			page		query		int		false	"Página, desde 1"	default(1)
+//	@Param			per_page	query		int		false	"Elementos por página, máximo 100"	default(20)
+//	@Success		200			{object}	httpx.List[users.Response]
+//	@Failure		403			{object}	httpx.ErrorBody	"Se requiere rol admin"
+//	@Router			/api/v1/users [get]
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 
@@ -73,6 +100,18 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 }
 
 // get atiende GET /users/{id}.
+//
+//	@Summary		Ver un usuario
+//	@Description	El dueño o un administrador.
+//	@Tags			users
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			id	path		string	true	"Identificador (UUID)"
+//	@Success		200	{object}	Response
+//	@Failure		400	{object}	httpx.ErrorBody	"Identificador mal formado"
+//	@Failure		403	{object}	httpx.ErrorBody	"Solo puedes consultar tu propio usuario"
+//	@Failure		404	{object}	httpx.ErrorBody
+//	@Router			/api/v1/users/{id} [get]
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 	id, err := httpx.PathUUID(r, "id")
 	if err != nil {
@@ -90,6 +129,20 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 }
 
 // update atiende PATCH /users/{id}.
+//
+//	@Summary		Modificar un usuario
+//	@Description	El dueño o un administrador. Solo se tocan los campos enviados. El rol únicamente lo puede cambiar un administrador; el correo no se puede cambiar por aquí.
+//	@Tags			users
+//	@Accept			json
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Param			id		path		string			true	"Identificador (UUID)"
+//	@Param			body	body		UpdateRequest	true	"Campos a modificar"
+//	@Success		200		{object}	Response
+//	@Failure		403		{object}	httpx.ErrorBody	"No eres el dueño, o intentas cambiar el rol sin ser admin"
+//	@Failure		404		{object}	httpx.ErrorBody
+//	@Failure		422		{object}	httpx.ErrorBody	"Datos inválidos o campo desconocido"
+//	@Router			/api/v1/users/{id} [patch]
 func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 	id, err := httpx.PathUUID(r, "id")
 	if err != nil {
@@ -113,6 +166,16 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 }
 
 // destroy atiende DELETE /users/{id}.
+//
+//	@Summary		Borrar un usuario
+//	@Description	Solo administradores.
+//	@Tags			users
+//	@Security		BearerAuth
+//	@Param			id	path	string	true	"Identificador (UUID)"
+//	@Success		204	"Usuario borrado"
+//	@Failure		403	{object}	httpx.ErrorBody	"Se requiere rol admin"
+//	@Failure		404	{object}	httpx.ErrorBody
+//	@Router			/api/v1/users/{id} [delete]
 //
 // Se llama destroy y no delete porque delete es una función incorporada de Go.
 // Usarla como nombre de método es legal pero la oculta dentro del método.

@@ -1,0 +1,26 @@
+# Todo lo que no hace falta para compilar.
+#
+# Además de acelerar el build, evita que un .env con credenciales reales acabe
+# dentro de la imagen: cualquiera que pueda descargarla podría leerlo.
+
+.git
+.github
+tmp/
+*.exe
+
+.env
+.env.*
+!.env.example
+
+coverage.out
+coverage.html
+
+docs/
+README.md
+CLAUDE.md
+*.md
+
+docker-compose.yml
+Dockerfile
+.dockerignore
+.air.toml

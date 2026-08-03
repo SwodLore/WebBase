@@ -1,0 +1,41 @@
+# PostgreSQL para desarrollo y para los tests de integración.
+#
+# ⚠️ Escucha en el 5432, el puerto estándar. Si ya tienes PostgreSQL instalado
+# en la máquina, los dos chocarían: usa uno u otro, no ambos.
+#
+#   make db-up      lo levanta y espera a que acepte conexiones
+#   make db-reset   lo borra entero y vuelve a empezar
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    container_name: webbase-postgres
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_USER: webbase
+      POSTGRES_PASSWORD: root1234
+      POSTGRES_DB: webbase
+
+    ports:
+      - "5432:5432"
+
+    volumes:
+      # Los datos sobreviven a `docker compose down`, pero no a `down -v`.
+      - postgres-data:/var/lib/postgresql/data
+
+      # Todo lo que haya aquí se ejecuta la PRIMERA vez que se crea el volumen,
+      # nunca después. Si cambias el script, hace falta `make db-reset`.
+      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/init.sql:ro
+
+    healthcheck:
+      # Sin esto, `depends_on` daría por listo el contenedor en cuanto arranca,
+      # y Postgres tarda un par de segundos más en aceptar conexiones.
+      test: ["CMD-SHELL", "pg_isready -U webbase -d webbase"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+      start_period: 5s
+
+volumes:
+  postgres-data:

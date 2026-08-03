@@ -1,5 +1,17 @@
 # WebBase — Plan de construcción
 
+> ### 📌 Documento histórico — las 10 fases están completadas
+>
+> Este es el plan **tal y como se escribió antes de empezar**. Se conserva sin
+> retocar para poder compararlo con el resultado; hubo tres desvíos, todos
+> anotados en la bitácora.
+>
+> | Si buscas… | Ve a |
+> |---|---|
+> | Qué es el proyecto y cómo funciona | [../README.md](../README.md) |
+> | Cómo trabajar en él | [../CLAUDE.md](../CLAUDE.md) |
+> | Qué se construyó en cada fase y por qué | [BITACORA.md](BITACORA.md) |
+
 Base opinada para APIs en Go. El objetivo: clonar, ejecutar dos comandos y tener
 servidor, configuración, base de datos, migraciones, autenticación, validación,
 manejo de errores, tests y documentación ya resueltos. Solo escribes features.

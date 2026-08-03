@@ -207,6 +207,15 @@ type HTTPConfig struct {
 	// conectar, y no hay forma de retirarla antes de que caduque.
 	HSTS bool `env:"HTTP_HSTS" env-default:"false"`
 
+	// Docs expone Swagger UI en /swagger.
+	//
+	// Activado por defecto porque una base que se clona debe enseñar su API
+	// desde el primer arranque. En producción es una decisión tuya: para una API
+	// pública documentada está bien; para una interna, publicar el mapa completo
+	// de endpoints le ahorra trabajo a quien quiera atacarla. Si lo dejas
+	// activo en producción, el arranque te lo recuerda.
+	Docs bool `env:"HTTP_DOCS" env-default:"true"`
+
 	// ShutdownTimeout es lo que esperamos a las peticiones en vuelo al apagar.
 	// Debe ser menor que el plazo que te da el orquestador antes del SIGKILL
 	// (30s por defecto en Kubernetes).

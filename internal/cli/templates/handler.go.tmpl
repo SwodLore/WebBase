@@ -1,0 +1,120 @@
+package {{.Package}}
+
+import (
+	"net/http"
+	"strings"
+
+	"{{.Module}}/core/httpx"
+)
+
+// Handler es la capa HTTP del módulo.
+//
+// Un handler bien escrito es aburrido y hace siempre lo mismo:
+//
+//	1. leer la entrada    (Decode, PathUUID, ParsePagination)
+//	2. llamar al service  (una línea)
+//	3. escribir la salida (OK, Created, NoContent) o el error (Error)
+//
+// Sin lógica de negocio, sin SQL, sin `if` sobre tipos de error. Si crece más
+// allá de eso, lo que ha crecido pertenece al service.
+type Handler struct {
+	svc *Service
+}
+
+func NewHandler(svc *Service) *Handler {
+	return &Handler{svc: svc}
+}
+
+func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
+	req, err := httpx.Decode[CreateRequest](r)
+	if err != nil {
+		// Ya viene con su categoría: 400 si el JSON está roto, 422 si un campo
+		// no cumple, 413 si el cuerpo es enorme.
+		httpx.Error(w, r, err)
+		return
+	}
+
+	e, err := h.svc.Create(r.Context(), req)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+
+	httpx.Created(w, NewResponse(e))
+}
+
+func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+
+	// Los filtros desconocidos se ignoran en vez de dar 422: rechazarlos rompe
+	// a los clientes en cuanto cambias las opciones disponibles.
+	filter := Filter{
+		Search: strings.TrimSpace(q.Get("search")),
+		Sort:   q.Get("sort"),
+	}
+	pagination := httpx.ParsePagination(r)
+
+	list, total, err := h.svc.List(r.Context(), filter, pagination)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+
+	httpx.Paginated(w, newResponses(list), pagination, total)
+}
+
+func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
+	id, err := httpx.PathUUID(r, "id")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+
+	e, err := h.svc.ByID(r.Context(), id)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+
+	httpx.OK(w, NewResponse(e))
+}
+
+func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
+	id, err := httpx.PathUUID(r, "id")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+
+	req, err := httpx.Decode[UpdateRequest](r)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+
+	e, err := h.svc.Update(r.Context(), id, req)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+
+	httpx.OK(w, NewResponse(e))
+}
+
+// destroy se llama así y no delete porque delete es una función incorporada de
+// Go: usarla como nombre de método es legal, pero la oculta dentro del método.
+func (h *Handler) destroy(w http.ResponseWriter, r *http.Request) {
+	id, err := httpx.PathUUID(r, "id")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+
+	if err := h.svc.Delete(r.Context(), id); err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+
+	// 204: se hizo, y no hay nada que devolver.
+	httpx.NoContent(w)
+}

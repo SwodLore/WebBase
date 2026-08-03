@@ -92,6 +92,13 @@ type readyResponse struct {
 
 // live atiende GET /health: ¿el proceso está vivo?
 //
+//	@Summary		Sonda de vida
+//	@Description	Responde 200 mientras el proceso atienda peticiones. NO comprueba la base de datos a propósito: su fallo provoca un reinicio del contenedor, y un corte pasajero no debe reiniciar nada.
+//	@Tags			estado
+//	@Produce		json
+//	@Success		200	{object}	liveResponse
+//	@Router			/health [get]
+//
 // No comprueba NADA a propósito. Que este handler se ejecute ya demuestra lo
 // único que la sonda de vida quiere saber: que el proceso corre, que el
 // servidor HTTP acepta conexiones y que el router funciona.
@@ -103,6 +110,14 @@ func (m *Module) live(w http.ResponseWriter, r *http.Request) {
 }
 
 // ready atiende GET /ready: ¿puede atender peticiones?
+//
+//	@Summary		Sonda de disponibilidad
+//	@Description	Comprueba los componentes de los que depende. Un 503 saca la instancia del balanceador sin reiniciarla.
+//	@Tags			estado
+//	@Produce		json
+//	@Success		200	{object}	readyResponse
+//	@Failure		503	{object}	readyResponse	"Algún componente no responde"
+//	@Router			/ready [get]
 //
 // Aquí sí se comprueba todo. Responde 200 si el servicio está operativo y 503
 // si algo falla; con el 503, el balanceador deja de mandarle tráfico y se lo da

@@ -1,3 +1,10 @@
+# Binarios y artefactos de compilación
 tmp/
-.env
 *.exe
+
+# Configuración local. .env.example SÍ se versiona: es la plantilla.
+.env
+
+# Informes de cobertura
+coverage.out
+coverage.html

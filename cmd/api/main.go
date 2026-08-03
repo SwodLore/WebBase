@@ -1,3 +1,23 @@
+// Command api es el servidor HTTP de la aplicación.
+//
+// Los comentarios de aquí abajo NO son decorativos: swaggo los lee para generar
+// la especificación OpenAPI. Se regenera con `make docs`.
+//
+//	@title			WebBase API
+//	@version		1.0
+//	@description	API de ejemplo construida sobre la base WebBase.
+//	@description	Todos los errores comparten la misma forma:
+//	@description	`{"error":{"code":"…","message":"…","fields":[…],"request_id":"…"}}`
+//
+//	@license.name	MIT
+//
+//	@host		localhost:8080
+//	@BasePath	/
+//
+//	@securityDefinitions.apikey	BearerAuth
+//	@in							header
+//	@name						Authorization
+//	@description				Token de acceso obtenido en /api/v1/auth/login. Formato: `Bearer <token>`
 package main
 
 import (

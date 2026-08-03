@@ -1,0 +1,30 @@
+-- Tabla de {{.Plural}}.
+
+CREATE TABLE {{.Table}} (
+    id         UUID        PRIMARY KEY,
+
+    -- TODO: las columnas de tu entidad. Deben coincidir con el struct {{.Type}}.
+    name       TEXT        NOT NULL,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+
+    CONSTRAINT {{.Table}}_name_not_blank CHECK (length(trim(name)) > 0)
+);
+
+-- Los listados van ordenados por fecha descendente. Sin este índice, cada
+-- página hace un recorrido completo de la tabla y una ordenación en memoria.
+CREATE INDEX {{.Table}}_created_at_idx ON {{.Table}} (created_at DESC);
+
+-- TODO: ¿algún campo debe ser único?
+--
+--   CREATE UNIQUE INDEX {{.Table}}_slug_key ON {{.Table}} (slug);
+--
+-- Para textos que el usuario percibe como iguales sin distinguir mayúsculas
+-- —correos, nombres de usuario— el índice va sobre LOWER(campo), y las
+-- consultas deben filtrar por LOWER(campo) para poder usarlo.
+--
+-- La unicidad se garantiza AQUÍ y no con un SELECT previo en el repositorio:
+-- entre el SELECT y el INSERT cabe otra petición idéntica.
+
+COMMENT ON TABLE {{.Table}} IS 'TODO: describe para qué sirve esta tabla';

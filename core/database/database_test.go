@@ -292,8 +292,10 @@ func TestDBSatisfaceElContratoDeSalud(t *testing.T) {
 	assert.NoError(t, db.Check(context.Background()))
 }
 
+// Fresh y no New: este test CIERRA la conexión, y la de New la comparten todos
+// los tests del paquete. Cerrarla dejaría inservible lo que venga detrás.
 func TestCheckFallaConLaConexionCerrada(t *testing.T) {
-	db := dbtest.New(t)
+	db := dbtest.Fresh(t)
 	require.NoError(t, db.Close())
 
 	assert.Error(t, db.Check(context.Background()))

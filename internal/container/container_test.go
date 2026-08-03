@@ -8,12 +8,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/SwodLore/web-base/core/database/dbtest"
 	"github.com/SwodLore/web-base/internal/config"
 )
 
@@ -43,15 +45,25 @@ func configMinima() *config.Config {
 			CORSOrigins: []string{"*"},
 		},
 		DB: config.DBConfig{
-			Host:         env("TEST_DB_HOST", "localhost"),
-			Port:         env("TEST_DB_PORT", "5432"),
-			User:         env("TEST_DB_USER", "webbase"),
-			Password:     env("TEST_DB_PASSWORD", "root1234"),
-			Name:         env("TEST_DB_NAME", "webbase_test"),
+			Host:     env("TEST_DB_HOST", "localhost"),
+			Port:     env("TEST_DB_PORT", "5432"),
+			User:     env("TEST_DB_USER", "webbase"),
+			Password: env("TEST_DB_PASSWORD", "root1234"),
+			// La base de este paquete, no la genérica: los paquetes de test
+			// corren en paralelo y compartir base los hace interferir.
+			Name:         dbtest.Name(),
 			SSLMode:      "disable",
 			MaxOpenConns: 5,
 			MaxIdleConns: 2,
 			AutoMigrate:  true,
+		},
+		Security: config.SecurityConfig{
+			BcryptCost: 4,
+			// El container construye el emisor de JWT, que se niega a arrancar
+			// con una clave corta. Es justo lo que queremos en producción.
+			JWTSecret:      strings.Repeat("clave-de-pruebas", 4),
+			JWTIssuer:      "test",
+			AccessTokenTTL: time.Hour,
 		},
 	}
 }

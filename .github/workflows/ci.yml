@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: webbase
+          POSTGRES_PASSWORD: root1234
+          POSTGRES_DB: webbase_test
+        ports:
+          - 5432:5432
+        # Sin el healthcheck, el job arrancaría antes de que Postgres acepte
+        # conexiones y los tests fallarían de forma intermitente.
+        options: >-
+          --health-cmd "pg_isready -U webbase"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 15
+
+    env:
+      # La variable que hace que esta suite sirva de algo.
+      #
+      # Sin ella, si Postgres no arranca los tests de integración se SALTAN y el
+      # job pasa en verde sin haber ejecutado ni uno de los que prueban el SQL.
+      # Con ella, no arrancar Postgres es un fallo.
+      TEST_DB_REQUIRED: "1"
+      TEST_DB_HOST: localhost
+      TEST_DB_PORT: "5432"
+      TEST_DB_USER: webbase
+      TEST_DB_PASSWORD: root1234
+      TEST_DB_NAME: webbase_test
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Formato y análisis estático
+        run: make lint
+
+      - name: Tests con detector de carreras
+        # -race es más lento pero encuentra lo que ninguna aserción encuentra:
+        # accesos concurrentes sin sincronizar. El limitador de peticiones y las
+        # comprobaciones paralelas de /ready son precisamente eso.
+        run: make test-race
+
+      - name: Cobertura
+        run: make cover
+
+      - name: Guardar el informe de cobertura
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage.out
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      # Compilar aparte de los tests: `go test` compila los paquetes de test,
+      # pero no garantiza que el binario final enlace. Un error en cmd/api que
+      # ningún test importe pasaría desapercibido.
+      - name: Compilar
+        run: make build

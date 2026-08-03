@@ -1,0 +1,182 @@
+package {{.Package}}_test
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"{{.Module}}/core/errs"
+	"{{.Module}}/core/httpx"
+	"{{.Module}}/internal/modules/{{.Package}}"
+)
+
+// Estos tests NO tocan Postgres: comprueban decisiones, no persistencia.
+// Lo que sí necesita base de datos —que un índice funcione, que el orden sea el
+// correcto— va en un repository_test.go con dbtest.
+
+// storeFalso implementa {{.Package}}.Store guardando en un mapa.
+type storeFalso struct {
+	items map[uuid.UUID]*{{.Package}}.{{.Type}}
+
+	// Para forzar un fallo en la operación que se quiera probar.
+	errCreate error
+	errByID   error
+}
+
+func nuevoStore() *storeFalso {
+	return &storeFalso{items: map[uuid.UUID]*{{.Package}}.{{.Type}}{}}
+}
+
+func (s *storeFalso) Create(_ context.Context, e *{{.Package}}.{{.Type}}) error {
+	if s.errCreate != nil {
+		return s.errCreate
+	}
+	if e.ID == uuid.Nil {
+		e.ID = uuid.New() // en producción lo hace el hook BeforeCreate
+	}
+	s.items[e.ID] = e
+	return nil
+}
+
+func (s *storeFalso) ByID(_ context.Context, id uuid.UUID) (*{{.Package}}.{{.Type}}, error) {
+	if s.errByID != nil {
+		return nil, s.errByID
+	}
+	e, ok := s.items[id]
+	if !ok {
+		return nil, errs.NotFound("{{.Resource}}")
+	}
+	return e, nil
+}
+
+func (s *storeFalso) List(_ context.Context, _ {{.Package}}.Filter, _ httpx.Pagination) ([]{{.Package}}.{{.Type}}, int64, error) {
+	out := make([]{{.Package}}.{{.Type}}, 0, len(s.items))
+	for _, e := range s.items {
+		out = append(out, *e)
+	}
+	return out, int64(len(out)), nil
+}
+
+func (s *storeFalso) Update(_ context.Context, e *{{.Package}}.{{.Type}}) error {
+	if _, ok := s.items[e.ID]; !ok {
+		return errs.NotFound("{{.Resource}}")
+	}
+	s.items[e.ID] = e
+	return nil
+}
+
+func (s *storeFalso) Delete(_ context.Context, id uuid.UUID) error {
+	if _, ok := s.items[id]; !ok {
+		return errs.NotFound("{{.Resource}}")
+	}
+	delete(s.items, id)
+	return nil
+}
+
+func nuevoService() (*{{.Package}}.Service, *storeFalso) {
+	store := nuevoStore()
+	return {{.Package}}.NewService(store), store
+}
+
+func crear(t *testing.T, svc *{{.Package}}.Service) *{{.Package}}.{{.Type}} {
+	t.Helper()
+	e, err := svc.Create(context.Background(), {{.Package}}.CreateRequest{Name: "Prueba"})
+	require.NoError(t, err)
+	return e
+}
+
+// ─── Tests ────────────────────────────────────────────────────────────────
+
+func TestCreate(t *testing.T) {
+	svc, _ := nuevoService()
+
+	e, err := svc.Create(context.Background(), {{.Package}}.CreateRequest{Name: "  Prueba  "})
+
+	require.NoError(t, err)
+	assert.Equal(t, "Prueba", e.Name, "debería recortar los espacios")
+	assert.NotEqual(t, uuid.Nil, e.ID)
+}
+
+func TestCreatePropagaElErrorDelStore(t *testing.T) {
+	store := nuevoStore()
+	store.errCreate = errs.Conflict("ya existe")
+	svc := {{.Package}}.NewService(store)
+
+	_, err := svc.Create(context.Background(), {{.Package}}.CreateRequest{Name: "Prueba"})
+
+	require.Error(t, err)
+	assert.Equal(t, http.StatusConflict, errs.From(err).Kind.Status())
+}
+
+func TestByIDInexistenteDevuelve404(t *testing.T) {
+	svc, _ := nuevoService()
+
+	_, err := svc.ByID(context.Background(), uuid.New())
+
+	assert.Equal(t, http.StatusNotFound, errs.From(err).Kind.Status())
+}
+
+// El caso que justifica los punteros en UpdateRequest.
+func TestUpdateSinCamposNoCambiaNada(t *testing.T) {
+	svc, _ := nuevoService()
+	e := crear(t, svc)
+
+	actualizado, err := svc.Update(context.Background(), e.ID, {{.Package}}.UpdateRequest{})
+
+	require.NoError(t, err)
+	assert.Equal(t, e.Name, actualizado.Name)
+}
+
+func TestUpdate(t *testing.T) {
+	svc, _ := nuevoService()
+	e := crear(t, svc)
+
+	nombre := "Cambiado"
+	actualizado, err := svc.Update(context.Background(), e.ID, {{.Package}}.UpdateRequest{Name: &nombre})
+
+	require.NoError(t, err)
+	assert.Equal(t, "Cambiado", actualizado.Name)
+}
+
+func TestUpdateDeAlgoInexistente(t *testing.T) {
+	svc, _ := nuevoService()
+
+	_, err := svc.Update(context.Background(), uuid.New(), {{.Package}}.UpdateRequest{})
+
+	assert.Equal(t, http.StatusNotFound, errs.From(err).Kind.Status())
+}
+
+func TestDelete(t *testing.T) {
+	svc, _ := nuevoService()
+	e := crear(t, svc)
+
+	require.NoError(t, svc.Delete(context.Background(), e.ID))
+
+	_, err := svc.ByID(context.Background(), e.ID)
+	assert.Equal(t, http.StatusNotFound, errs.From(err).Kind.Status())
+}
+
+func TestDeleteDeAlgoInexistente(t *testing.T) {
+	svc, _ := nuevoService()
+
+	err := svc.Delete(context.Background(), uuid.New())
+
+	assert.Equal(t, http.StatusNotFound, errs.From(err).Kind.Status())
+}
+
+// Un error inesperado del almacenamiento debe salir como 500, no perder su
+// categoría ni convertirse en un 200.
+func TestErroresInesperadosSalenComo500(t *testing.T) {
+	store := nuevoStore()
+	store.errByID = errors.New("la conexión se cayó")
+	svc := {{.Package}}.NewService(store)
+
+	_, err := svc.ByID(context.Background(), uuid.New())
+
+	assert.Equal(t, http.StatusInternalServerError, errs.From(err).Kind.Status())
+}

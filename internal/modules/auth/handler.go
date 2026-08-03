@@ -19,6 +19,18 @@ func NewHandler(svc *Service) *Handler {
 }
 
 // register atiende POST /auth/register.
+//
+//	@Summary		Registrar una cuenta
+//	@Description	Crea un usuario y abre sesión. El rol es SIEMPRE "user": el campo no existe en el cuerpo y enviarlo da 422.
+//	@Tags			auth
+//	@Accept			json
+//	@Produce		json
+//	@Param			body	body		RegisterRequest	true	"Datos del alta"
+//	@Success		201		{object}	AuthResponse
+//	@Failure		422		{object}	httpx.ErrorBody	"Datos inválidos o campo desconocido"
+//	@Failure		409		{object}	httpx.ErrorBody	"El correo ya está registrado"
+//	@Failure		429		{object}	httpx.ErrorBody	"Demasiados intentos"
+//	@Router			/api/v1/auth/register [post]
 func (h *Handler) register(w http.ResponseWriter, r *http.Request) {
 	req, err := httpx.Decode[RegisterRequest](r)
 	if err != nil {
@@ -36,6 +48,17 @@ func (h *Handler) register(w http.ResponseWriter, r *http.Request) {
 }
 
 // login atiende POST /auth/login.
+//
+//	@Summary		Iniciar sesión
+//	@Description	Un correo inexistente y una contraseña incorrecta devuelven exactamente la misma respuesta, para no revelar qué cuentas existen.
+//	@Tags			auth
+//	@Accept			json
+//	@Produce		json
+//	@Param			body	body		LoginRequest	true	"Credenciales"
+//	@Success		200		{object}	AuthResponse
+//	@Failure		401		{object}	httpx.ErrorBody	"Credenciales incorrectas"
+//	@Failure		429		{object}	httpx.ErrorBody	"Demasiados intentos"
+//	@Router			/api/v1/auth/login [post]
 func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 	req, err := httpx.Decode[LoginRequest](r)
 	if err != nil {
@@ -55,6 +78,16 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 }
 
 // refresh atiende POST /auth/refresh.
+//
+//	@Summary		Renovar la sesión
+//	@Description	Canjea un refresh token por un par nuevo. El token usado queda invalidado (rotación): si alguien reutiliza uno ya gastado, se cierran TODAS las sesiones del usuario.
+//	@Tags			auth
+//	@Accept			json
+//	@Produce		json
+//	@Param			body	body		RefreshRequest	true	"El refresh token"
+//	@Success		200		{object}	AuthResponse
+//	@Failure		401		{object}	httpx.ErrorBody	"Sesión inválida o caducada"
+//	@Router			/api/v1/auth/refresh [post]
 //
 // Es una ruta PÚBLICA, y tiene que serlo: se llama justo cuando el access token
 // ha caducado, así que exigir uno válido haría imposible renovarlo. La
@@ -76,6 +109,14 @@ func (h *Handler) refresh(w http.ResponseWriter, r *http.Request) {
 }
 
 // logout atiende POST /auth/logout.
+//
+//	@Summary		Cerrar esta sesión
+//	@Description	Revoca el refresh token indicado. No falla aunque el token no exista: cerrar sesión debe funcionar siempre.
+//	@Tags			auth
+//	@Accept			json
+//	@Param			body	body	RefreshRequest	true	"El refresh token"
+//	@Success		204		"Sesión cerrada"
+//	@Router			/api/v1/auth/logout [post]
 func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {
 	req, err := httpx.Decode[RefreshRequest](r)
 	if err != nil {
@@ -92,6 +133,14 @@ func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {
 }
 
 // logoutAll atiende POST /auth/logout-all. Requiere sesión.
+//
+//	@Summary		Cerrar todas las sesiones
+//	@Description	Revoca todas las sesiones del usuario, en todos sus dispositivos.
+//	@Tags			auth
+//	@Security		BearerAuth
+//	@Success		204		"Sesiones cerradas"
+//	@Failure		401		{object}	httpx.ErrorBody
+//	@Router			/api/v1/auth/logout-all [post]
 func (h *Handler) logoutAll(w http.ResponseWriter, r *http.Request) {
 	id, ok := identity.From(r.Context())
 	if !ok {
@@ -112,6 +161,15 @@ func (h *Handler) logoutAll(w http.ResponseWriter, r *http.Request) {
 }
 
 // me atiende GET /auth/me. Requiere sesión.
+//
+//	@Summary		Mi perfil
+//	@Description	Devuelve el usuario de la sesión actual, leído de la base de datos y no del token: un cambio de nombre se ve sin esperar a que el token caduque.
+//	@Tags			auth
+//	@Produce		json
+//	@Security		BearerAuth
+//	@Success		200	{object}	users.Response
+//	@Failure		401	{object}	httpx.ErrorBody
+//	@Router			/api/v1/auth/me [get]
 //
 // El usuario se lee de la base de datos y no de las claims del token: el token
 // solo lleva el identificador y el rol, y su contenido pudo quedarse obsoleto

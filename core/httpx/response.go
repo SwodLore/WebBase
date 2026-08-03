@@ -56,16 +56,28 @@ func Created(w http.ResponseWriter, v any) { JSON(w, http.StatusCreated, v) }
 // NoContent responde 204 sin cuerpo. Es la respuesta correcta a un DELETE.
 func NoContent(w http.ResponseWriter) { w.WriteHeader(http.StatusNoContent) }
 
-// errorBody es la forma en el cable de un error.
-type errorBody struct {
-	Error errorPayload `json:"error"`
+// ErrorBody es la forma en el cable de CUALQUIER error de la API.
+//
+// Es pública para que swaggo pueda documentarla: al ser la misma para todos los
+// errores, basta con declararla una vez y referenciarla desde cada endpoint.
+type ErrorBody struct {
+	Error ErrorPayload `json:"error"`
 }
 
-type errorPayload struct {
-	Code      string       `json:"code"`
-	Message   string       `json:"message"`
-	Fields    []errs.Field `json:"fields,omitempty"`
-	RequestID string       `json:"request_id,omitempty"`
+// ErrorPayload es el contenido del error.
+type ErrorPayload struct {
+	// Code es un identificador estable, pensado para que el cliente haga switch
+	// sobre él. No cambia aunque se reescriba el mensaje.
+	Code string `json:"code" example:"not_found"`
+
+	// Message es el texto legible por una persona.
+	Message string `json:"message" example:"usuario no encontrado"`
+
+	// Fields solo viene en los errores de validación (422).
+	Fields []errs.Field `json:"fields,omitempty"`
+
+	// RequestID permite encontrar la traza exacta de este error en los logs.
+	RequestID string `json:"request_id,omitempty"`
 }
 
 // Error traduce cualquier error a una respuesta HTTP.
@@ -97,7 +109,7 @@ func Error(w http.ResponseWriter, r *http.Request, err error) {
 		logger.From(r.Context()).Error(e.Message, attrs...)
 	}
 
-	JSON(w, status, errorBody{Error: errorPayload{
+	JSON(w, status, ErrorBody{Error: ErrorPayload{
 		Code:      e.Code,
 		Message:   e.Message,
 		Fields:    e.Fields,

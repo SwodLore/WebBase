@@ -1,0 +1,24 @@
+package {{.Package}}
+
+import (
+	"{{.Module}}/core/database"
+)
+
+// {{.Type}} es un {{.Resource}} tal y como vive en la base de datos.
+//
+// Sin tags `json` a propósito: este struct no debe serializarse hacia el
+// cliente. Para eso está Response en dto.go, que solo expone los campos
+// públicos. Con tags, bastaría un httpx.OK(w, entidad) despistado para publicar
+// un campo que no debería salir.
+type {{.Type}} struct {
+	database.Base
+
+	// TODO: los campos de tu entidad.
+	Name string
+}
+
+// TableName fija el nombre de la tabla.
+//
+// GORM lo deduciría, pero decirlo explícitamente evita que renombrar el struct
+// renombre la tabla sin que nadie lo note.
+func ({{.Type}}) TableName() string { return "{{.Table}}" }

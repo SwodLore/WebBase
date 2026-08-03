@@ -35,6 +35,7 @@ import (
 	"github.com/SwodLore/web-base/internal/config"
 	"github.com/SwodLore/web-base/internal/modules/auth"
 	"github.com/SwodLore/web-base/internal/modules/health"
+	"github.com/SwodLore/web-base/internal/modules/openapi"
 	"github.com/SwodLore/web-base/internal/modules/users"
 	"github.com/SwodLore/web-base/migrations"
 )
@@ -167,6 +168,14 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger) (*Container,
 		// jwt se pasa a los módulos que protegen rutas: es su Verifier.
 		auth.NewModule(auth.NewHandler(authSvc), jwt, authLimiter),
 		users.NewModule(users.NewHandler(userSvc), jwt),
+	}
+
+	if cfg.HTTP.Docs {
+		if cfg.IsProduction() {
+			log.Warn("la documentación interactiva está expuesta en /swagger; " +
+				"desactívala con HTTP_DOCS=false si la API no es pública")
+		}
+		modules = append(modules, openapi.New())
 	}
 
 	r := router.New(router.Options{
